@@ -1,0 +1,7 @@
+department,metric,previous,current,goal
+Sales,Revenue,1240000,1395000,up
+Sales,New deals,45,43,up
+Marketing,Leads,320,400,up
+Marketing,Cost per lead,850,765,down
+Support,Response time (min),12,18,down
+Support,Open tickets,50,45,down

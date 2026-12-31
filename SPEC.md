@@ -1,17 +1,16 @@
-# Продукт и архитектура
+# YRVAL OS · architecture and roadmap
 
-Целевая аудитория — компании от 50 офисных сотрудников. Цель продукта — дать руководителю единое окно для постановки задач, делегирования и проверки результатов. Весь функционал открыт. Возможны платное внедрение, адаптация и поддержка.
+## Current prototype
 
-## Версия 0.1
+One installation hosts one organization. The browser uses static HTML, CSS and JavaScript. workspace.py handles onboarding, sessions, invitations, role checks and report storage. server.py provides CSV analysis, parallel model requests, coordination and the legacy history reader. SQLite persists workspace state. Session and invitation tokens are stored as digests. Account passwords use salted scrypt.
 
-Браузер → Python HTTP → разбор CSV → параллельные обработчики отделов → сводка → SQLite. Интерфейс на HTML, CSS и JavaScript. GET /state возвращает историю и публичные настройки модели. POST /inspect проверяет CSV и определяет отделы. POST /run принимает prompt, mode, team, csv и для AI явный approved. В режиме local расчёт детерминирован. В режиме ai фиксированная схема распределения задач дополняется ответами модели.
+The application binds to loopback by default. Compose publishes the container port on loopback. A fixed endpoint is selected by the operator at startup. No financial or external business actions are automated.
 
-Приёмка — отчёт на примере выявляет два ухудшения, фильтрация отделов меняет сводку, неверный CSV отклоняется, без подтверждения обращений к модели нет. После перезагрузки видна история.
+## Next milestones
 
-## Следующие этапы
+1. Controlled pilot for organizations with 50+ office employees. Add TLS deployment, access logs, rate limits, recovery, account suspension, department boundaries and permission tests. Load-test before expanding the pilot.
+2. Configurable reporting lines, personal agents, granular approvals and personal, project, team and company knowledge.
+3. API, MCP and webhook integrations. Scheduled and event-driven workflows with visual editing, pause and approval controls.
+4. Graphical installer, private server and cloud options. Retain the single company key by default. Consider multi-key budgets only on demand.
 
-1. Закрытый пилот. Добавить учётные записи, подразделения, разграничение доступа, журнал действий и управление секретами. Проверить изоляцию отделов и нагрузку от 50 одновременных пользователей.
-2. Конструктор структуры. Директор, руководители отделов, сотрудники и специализированные агенты. Настройка провайдера и модели для каждой роли. Для каждого действия разрешение, согласование или запрет с учётом ограничений организации.
-3. Знания. Персональная, командная, проектная и корпоративная память. Просмотр, редактирование, удаление и правила хранения. Проверять доступ до поиска и выдачи данных.
-4. Интеграции через API, MCP и вебхуки. Визуальный редактор сценариев, запуск вручную, по расписанию и событиям. Создание черновика текстом, утверждение, лимиты расходов и остановка.
-5. Инфраструктура. Общий код для локальной, серверной и облачной установки. Для многопользовательской версии предусмотреть PostgreSQL, очередь заданий и независимые процессы агентов.
+All product functionality is intended to remain open source. Commercial work can include implementation, training and support.

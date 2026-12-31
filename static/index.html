@@ -1,34 +1,6 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Контур команд · Business Agents</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body>
-<aside>
-<strong><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 2 30 10 16 18 2 10Z M2 16 16 24 30 16 M2 22 16 30 30 22"/></svg>Business Agents</strong>
-<button id="new">＋　Новая задача</button>
-<small>ИСТОРИЯ</small><nav></nav>
-<footer>●　Локальный сервер<br><span>Open source　/　v0.1</span></footer>
-</aside>
-<main>
-<header><button id="menu">☰</button> Рабочее пространство <span> / </span> Руководитель <button id="theme" title="Сменить тему">◐</button></header>
-<section>
-<div id="intro">
-<svg width="74" height="74" viewBox="-40 -40 80 80" fill="none" stroke="currentColor" stroke-width="1.8"><g id="flower"></g></svg>
-<h1>Что поручим команде?</h1>
-<p>Координатор распределит задачу и соберёт ответы отделов.</p>
-</div>
-<article hidden></article>
-<form>
-<textarea id="prompt" maxlength="3000" rows="3" aria-label="Задача" required>Сравни показатели отделов за два периода и выдели риски.</textarea>
-<div class="tools"><button id="attach" type="button">＋ CSV</button><input hidden type="file" accept=".csv" id="file">
-<button type="button" id="agents">Отделы</button>
-<select aria-label="Режим работы" id="mode"><option value="local">Расчёт по CSV</option><option value="ai">Модель API</option></select>
-<button id="go" title="Выполнить задачу" aria-label="Выполнить задачу">↑</button></div>
-</form>
-<div id="status" role="status"></div>
-<div class="meta"><span id="source"></span><button id="reset">Вернуть пример</button><a href="/example.csv" download>Скачать образец</a></div>
-<p id="hint"></p>
-<div id="team"></div>
-</section>
-</main>
-<dialog><h2></h2><div id="body"></div><div class="tools"><button id="cancel">Отмена</button><button id="confirm">Применить</button></div></dialog>
-</body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YRVAL OS</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body><header><strong><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#2563eb"/><path fill="white" d="M5 7h6l6 10-3 5zm15 0h6L15 26H9z"/></svg>YRVAL <small>OS</small></strong><div id="company"></div>
+<button id="lang">EN / RU</button><button id="theme" aria-label="Theme">◐</button></header>
+<main></main><div role="alert" hidden></div></body></html>

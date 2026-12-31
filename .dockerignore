@@ -2,3 +2,4 @@
 !static/
 !static/**
 !server.py
+!workspace.py
