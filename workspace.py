@@ -11,6 +11,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlparse
 
 import server as core
+import operations as ops
 
 DB = core.DB.parent / 'yrval.sqlite'
 ROLES = {'Owner': ['run', 'manage', 'invite', 'settings'],
@@ -59,6 +60,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, email TEXT, body TEXT);
     """)
+    db.executescript(ops.SCHEMA)
     return db
 
 
@@ -96,6 +98,11 @@ def dispatch(db, path, data, cookie):
     org = json.loads(row[0]) if row else None
     user = auth(db, cookie)
     now = time.time()
+    if path == '/demo':
+        with closing(sqlite3.connect(':memory:')) as demo:
+            demo.row_factory = sqlite3.Row
+            demo.executescript(ops.SCHEMA)
+            return ops.demo(demo,11 if data.get('week')==11 else 12)
     if path == '/state':
         result = dict(setup=not org, endpoint=DEFAULT_URL, defaultModel=core.MODEL)
         if not user:
@@ -105,12 +112,15 @@ def dispatch(db, path, data, cookie):
         result.update(org, me={k: user[k] for k in ('email','name','role','dept')},
                       perms=perms, keyed=bool(core.KEY), history=[json.loads(r[0]) for r in
                       db.execute('SELECT body FROM reports WHERE email=? ORDER BY id DESC LIMIT 20',(email,))])
+        allowed = ops.scope(org,user)
+        result['agents'] = [a for a in org['agents'] if a['dept'] in allowed]
+        result['departments'] = allowed
         if 'invite' in perms:
-            result['people'] = [dict(r) for r in db.execute('SELECT name,email,role,dept FROM people')]
+            result['people'] = [dict(r) for r in db.execute('SELECT name,email,role,dept FROM people') if r['dept'] in allowed]
             result['pending'] = [dict(r) for r in db.execute(
-                'SELECT email,role,dept FROM tickets WHERE expires>?',(now,))]
+                'SELECT email,role,dept FROM tickets WHERE expires>?',(now,)) if r['dept'] in allowed]
         if 'manage' not in perms:
-            result['agents'] = [{k:v for k,v in a.items() if k != 'instruction'} for a in org['agents']]
+            result['agents'] = [{k:v for k,v in a.items() if k != 'instruction'} for a in result['agents']]
         return result
     if path == '/logout':
         db.execute('DELETE FROM sessions WHERE token=?',(digest(cookie),))
@@ -161,17 +171,20 @@ def dispatch(db, path, data, cookie):
     require(user,'credentials')
     perms = org['roles'][user['role']]
     owner = user['role']=='Owner'
+    allowed = ops.scope(org,user)
     if path == '/invite':
+        require(data['dept'] in allowed,'denied')
         require('invite' in perms,'denied')
         return dict(ticket=invite(db,data,org,owner))
     if path == '/revoke':
         require('invite' in perms,'denied')
-        db.execute('DELETE FROM tickets WHERE email=?',(address(data),))
+        db.executemany('DELETE FROM tickets WHERE email=? AND dept=?',[(address(data),d) for d in allowed])
         return {}
     if path in ('/agent','/role','/provider'):
         db.execute('BEGIN IMMEDIATE')
         org = json.loads(db.execute('SELECT body FROM org').fetchone()[0])
         if path == '/agent':
+            require(data.get('dept') in allowed,'denied')
             require('manage' in perms,'denied')
             a = agent(data,org)
             old = data.get('old')
@@ -179,6 +192,7 @@ def dispatch(db, path, data, cookie):
             require(not any(x['name']==a['name'] and x['name']!=old for x in agents),'exists')
             if old:
                 idx = [x['name'] for x in agents].index(old)
+                require(agents[idx]['dept'] in allowed,'denied')
                 agents[idx] = a
             else:
                 require(len(agents)<32)
@@ -199,12 +213,30 @@ def dispatch(db, path, data, cookie):
         return dict(text=core.ask('Draft concise system instructions for a business assistant. '
                                  'Return instructions only.',field(data,'description',1000),org['model'],data.get('lang'))[:2000])
     require('run' in perms,'denied')
+    if path in ('/ledger','/decision','/preview','/import','/complete'):
+        return ops.handle(db,path,data,org,user)
+    if path == '/explain':
+        require(data.get('approved') is True and org['model'],'denied')
+        row = db.execute('SELECT * FROM observations WHERE id=?',(data['id'],)).fetchone()
+        require(row and row['dept'] in allowed,'denied')
+        points = [json.loads(x['body']) for x in db.execute(
+            'SELECT body FROM observations WHERE series=? AND period<=? ORDER BY period DESC LIMIT 2',
+            (row['series'],row['period']))]
+        for point in points:
+            point.pop('series')
+        text = core.ask('Analyze only the supplied KPI records. Separate observations, hypotheses and missing evidence. '
+                        'Cite source file and row. Do not infer causation. Suggest one check. Maximum 120 words.',
+                        dict(question=field(data,'question',500), observations=points),org['model'],data.get('lang'))
+        return dict(text=text)
     if path == '/inspect':
         return dict(names=list(core.analyze(data['csv'])))
     if path == '/run':
-        staff = {a['name']:a for a in org['agents']}
+        staff = {a['name']:a for a in org['agents'] if a['dept'] in allowed}
         if data['mode']=='ai':
             require(org['model'] and all(n in staff for n in data['team']))
+        if data['mode']=='ai' and data['csv']:
+            depts = core.analyze(data['csv'])
+            require(all(staff[n]['dept'] in depts for n in data['team']), 'mismatch')
         result = core.run(data,org['model'],staff)
         db.execute('INSERT INTO reports(email,body) VALUES(?,?)',(user['email'],json.dumps(result)))
         return result
@@ -232,7 +264,9 @@ class Handler(core.BaseHTTPRequestHandler):
             return self.send({},code=403)
         data = {}
         if self.command=='GET':
-            files = {'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
+            files = {'/mark.svg':('mark.svg','image/svg+xml'),'/ops.js':('ops.js','text/javascript'),
+                     '/operations.css':('operations.css','text/css'),'/week1.csv':('week1.csv','text/csv'),
+                     '/week2.csv':('week2.csv','text/csv'),'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
                      '/style.css':('style.css','text/css'),'/example.csv':('example.csv','text/csv'),
                      '/sample.csv':('sample.csv','text/csv')}
             if self.path in files:

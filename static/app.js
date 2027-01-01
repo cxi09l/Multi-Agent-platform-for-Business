@@ -20,6 +20,9 @@ const save=()=>btn('save',tr('Save','Сохранить'),true)
 const pref=k=>S.me.email+'/'+k
 function failure(e){
  const messages={
+ conflict:tr('Conflicting rows for the same metric and period. Nothing was imported.','Конфликт значений за один период. Импорт отменён.'),
+ mismatch:tr('Selected agents must match CSV departments.','Выберите агентов из отделов загруженного CSV.'),
+ target:tr('A value and target are required.','Нужно значение и цель.'),
  credentials:tr('Check your email and password or sign in again.','Проверьте почту и пароль или войдите заново.'),
  email:tr('Check the email address.','Проверьте адрес почты.'),
  password:tr('Use 12–256 characters for your password.','Пароль должен содержать 12–256 символов.'),
@@ -58,6 +61,8 @@ function render(){
  document.body.classList.toggle('dark',localStorage.dark==='yes')
  $('#lang').textContent=tr('RU','EN')
  $('#company').innerHTML=S.me?(S.logo?'<img alt="" src="'+esc(S.logo)+'">':'')+esc(S.company):''
+ document.body.classList.toggle('inside',!!(S.me&&!token))
+ if(demoWeek)return demoPage()
  if(S.setup)return wizard()
  if(!S.me||token)return signin()
  dashboard()
@@ -70,6 +75,7 @@ function signin(){
  main.innerHTML='<section id="signin" class="panel">'+heading(token?tr('Accept invitation','Принять приглашение'):tr('Sign in','Войти'))+
  (token?identity():input('email','Email','','email')+input('password',tr('Password','Пароль'),'','password'))+btn('enter',tr('Continue','Продолжить'),true)+
  (token?btn('cancel',tr('Cancel','Отмена')):'')+'</section>'
+ if(!token)demoButton($('#signin'))
  on('cancel',()=>{token='';render()})
  on('enter',async()=>{await request(token?'join':'login',{...account(),token});token='';await refresh()})
 }
@@ -96,7 +102,8 @@ function wizard(){
   ()=>'<p>'+tr('Optional. A single-use link will be generated. No email will be sent.','По желанию. Создадим одноразовую ссылку без отправки письма.')+'</p>'+inviteForm(d,['Employee','Guest','Department Head','Executive','Administrator']),
   ()=>heading(draft.company)+'<p>'+esc(draft.email)+'</p><p>'+esc(d.join(' · '))+'</p><p>'+esc(draft.model||tr('CSV only','Только CSV'))+'</p><p>'+esc(draft.agents.map(a=>a.name).join(' · '))+'</p>'+esc(draft.invite?.email)
  ]
- main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.2</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ main.innerHTML='<div class="wizard"><aside><small>YRVAL OS　 /　 0.3</small><ol>'+steps.map((s,i)=>'<li class="'+(i===step?'current':'')+'"><b>'+(i<step?'✓':i+1)+'</b>'+s+'</li>').join('')+'</ol></aside><section><div class="eyebrow">'+tr('Setup','Настройка')+' · 0'+(step+1)+' / 08</div><h1>'+(step?steps[step]:tr('Welcome to YRVAL OS','Добро пожаловать в YRVAL OS'))+'</h1>'+fields[step]()+row((step?btn('back',tr('Back','Назад')):'')+btn('next',step===7?tr('Create workspace','Создать пространство'):tr('Continue →','Далее →'),true))+'</section></div>'
+ if(!step)demoButton($('section'))
  for(const l of ['ru','en'])on(l,()=>{language=localStorage.lang=l;wizard()})
  on('back',()=>{step--;wizard()})
  on('next',async()=>{
@@ -136,7 +143,8 @@ function wizard(){
 }
 
 function dashboard(){
- const pages={home:tr('Dashboard','Обзор'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ const pages={home:tr('Dashboard','Обзор'),decisions:tr('Decisions','Решения'),sources:tr('Data sources','Источники'),assistant:tr('AI assistant','ИИ-помощник'),agents:tr('Agents','Агенты'),reports:tr('Reports','Отчёты'),settings:tr('Settings','Настройки')}
+ if(!perms('run')){delete pages.decisions;delete pages.sources;delete pages.assistant}
  if(perms('invite'))pages.people=tr('Organization','Организация')
  main.innerHTML='<nav>'+Object.entries(pages).map(([k,v])=>btn(k,v)).join('')+btn('exit',tr('Sign out','Выйти'))+'</nav>'+
  (link?panel(heading(tr('Single-use link · 48 hours','Одноразовая ссылка · 48 часов'))+input('url',tr('Copy and share privately','Скопируйте и передайте лично'),location.origin+'/#'+link)+btn('close',tr('Dismiss','Закрыть'))):'')+
@@ -146,7 +154,12 @@ function dashboard(){
  on('exit',async()=>{await request('logout',{});location.reload()})
  on('close',()=>{link='';render()})
  const view=$('section')
- if(page==='home'){
+ decorate()
+ if(['home','sources','decisions'].includes(page)&&perms('run')){
+   board(view).catch(failure)
+   return
+ }
+ if(page==='assistant'||page==='home'){
   const stats=[[S.agents.length,pages.agents],[S.departments.length,tr('Departments','Отделы')],[S.history.length,tr('Recent reports','Последние отчёты')]]
   if(S.people)stats.push([S.people.length,tr('Members','Сотрудники')])
   view.innerHTML=(localStorage[pref('stats')]==='off'?'':'<div class="grid">'+stats.map(([n,v])=>'<div class="stat">'+v+'<b>'+n+'</b></div>').join('')+'</div>')+
@@ -156,7 +169,7 @@ function dashboard(){
  }
  if(page==='reports')view.innerHTML=S.history.map(r=>'<details><summary>'+esc(r.prompt)+'</summary>'+output(r)+'</details>').join('')||tr('No reports yet.','Пока нет отчётов.')
  if(page==='settings'){
-  view.innerHTML=panel(heading(tr('Dashboard preferences','Настройки обзора'))+check('stats',tr('Show counters','Показывать показатели'),localStorage[pref('stats')]!=='off')+check('last',tr('Show latest report','Показывать последний отчёт'),localStorage[pref('last')]!=='off')+select('answerLang',tr('Answer language','Язык ответов'),['English','Русский'],localStorage[pref('answer')]||tr('English','Русский'))+save())+
+  view.innerHTML=panel(heading(tr('Assistant preferences','Настройки помощника'))+check('stats',tr('Show counters','Показывать показатели'),localStorage[pref('stats')]!=='off')+check('last',tr('Show latest report','Показывать последний отчёт'),localStorage[pref('last')]!=='off')+select('answerLang',tr('Answer language','Язык ответов'),['English','Русский'],localStorage[pref('answer')]||tr('English','Русский'))+save())+
   (perms('settings')?panel(heading(tr('Shared provider','Общий провайдер'))+provider(S.model)+'<p>'+tr('Key loaded','Ключ загружен')+' · '+(S.keyed?'✓':'—')+'</p>'+btn('provider',tr('Update provider','Обновить провайдера'))):'')
   on('save',()=>{for(const k of ['stats','last'])localStorage[pref(k)]=$('#'+k).checked?'on':'off'
    localStorage[pref('answer')]=val('answerLang');page='home';render()})
@@ -203,7 +216,7 @@ function composer(){
  (ai?check('include',tr('Include matching departmental metrics','Передать показатели соответствующих отделов'),false):'')+'</details>'+
  btn('go',tr('Run task →','Выполнить →'),true)+' <span id="progress"></span>'
  on('local',()=>{ai=false;sample=sample||' ';composer()})
- on('ai',()=>{if(!S.model){page='settings';render()}else{ai=true;composer()}})
+ on('ai',()=>{if(!S.model){if(!perms('settings'))throw Error('denied');page='settings';render()}else{ai=true;composer()}})
  let names=[]
  async function update(text,name){
   let groups
@@ -236,6 +249,4 @@ function composer(){
   }finally{if($('#progress'))$('#progress').textContent=''}
  })
 }
-refresh().catch(failure)
-
-
+window.addEventListener('DOMContentLoaded',()=>refresh().catch(failure))

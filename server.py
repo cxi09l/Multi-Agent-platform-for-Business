@@ -111,21 +111,37 @@ def run(data, model=None, staff=None):
             result = '\n'.join(facts)
         return {'name': dept, 'result': result}
 
+    def isolated(dept):
+        try:
+            return worker(dept)
+        except Exception:
+            if mode != 'ai':
+                raise
+            return dict(name=dept, failed=True, result='No response' if lang=='en' else 'Нет ответа')
+
     with ThreadPoolExecutor(max_workers=4) as pool:
-        reports = list(pool.map(worker, selected))
+        reports = list(pool.map(isolated, selected))
     if mode == 'ai':
-        summary = ask('Ты координатор. Объедини отчёты в ответ руководителю. '
+        good = [r for r in reports if not r.get('failed')]
+        try:
+            if not good:
+                raise RuntimeError()
+            summary = ask('Ты координатор. Объедини отчёты в ответ руководителю. '
                       'Выдели приоритеты, ответственных и следующие шаги.',
-                      {'task': prompt, 'reports': reports},model,lang)
+                      {'task': prompt, 'reports': good},model,lang)
+        except Exception:
+            summary = 'Summary unavailable' if lang=='en' else 'Сводка недоступна'
+        if len(good) < len(reports):
+            summary = ('Incomplete data. ' if lang=='en' else 'Неполные данные. ') + summary
     else:
         risks = [d + ' — ' + r['text'] for d in selected for r in groups[d] if r['risk']]
         total = sum(len(groups[d]) for d in selected)
-        summary = f'Показателей проверено — {total}. Отклонений от цели — {len(risks)}.'
+        summary = f'Показателей проверено — {total}. Ухудшений динамики — {len(risks)}.'
         summary += ('\n\n' + '\n'.join(risks) +
                     '\n\nЗапросите у этих отделов причины отклонений и план действий к следующему отчёту.'
                     if risks else ' Ухудшений по выбранным метрикам нет.')
         if lang=='en':
-            summary = f'Metrics checked — {total}. Moving against target — {len(risks)}.'
+            summary = f'Metrics checked — {total}. Moving in the wrong direction — {len(risks)}.'
             if risks:
                 summary += '\n\n' + '\n'.join(risks) + '\n\nAsk the teams for causes and corrective actions.'
     return dict(prompt=prompt, reports=reports, summary=summary, mode=mode)

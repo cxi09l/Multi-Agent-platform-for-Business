@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
     def test_report(self):
         r = server.run(self.task)
         self.assertIn('проверено — 4', r['summary'])
-        self.assertIn('цели — 2', r['summary'])
+        self.assertIn('динамики — 2', r['summary'])
         self.assertNotIn('Маркетинг', str(r))
         self.assertIn('+50,0%', r['summary'])
 

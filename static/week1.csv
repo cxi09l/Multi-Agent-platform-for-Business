@@ -1,0 +1,5 @@
+department,branch,metric,unit,period,value,target,goal
+Sales,Central,Deals,count,2026-12-07,45,48,up
+Sales,Central,Deals,count,2026-12-14,43,48,up
+Support,Central,Response,min,2026-12-07,12,15,down
+Support,Central,Response,min,2026-12-14,18,15,down
